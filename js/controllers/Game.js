@@ -1,6 +1,6 @@
 import { InputHandler } from "./InputHandler.js";
 import { Character } from "../models/Character.js";
-import { PathManager } from "../models/PathManager.js";
+import { Bridge } from "../models/Bridge.js";
 import { CharacterRenderer } from "../views/CharacterRenderer.js";
 import { HudRenderer } from "../views/HudRenderer.js";
 
@@ -27,8 +27,7 @@ export class Game {
     this.character = null;
     this.characterRenderer = null;
     this.inputHandler = null;
-    this.pathManager = null;
-    this.flatGlasses = null;
+    this.bridge = null;
 
     this.state = GAME_STATE.IDLE;
     this.frameId = null;
@@ -40,14 +39,11 @@ export class Game {
     this.canvas.classList.remove("hidden");
 
     // Init
-    this.character = new Character(this);
+    this.bridge = new Bridge();
+    this.character = new Character(this.bridge.start);
     this.characterRenderer = new CharacterRenderer(this, this.character, this.imageSources);
     this.hud = new HudRenderer(this.ctx);
     this.inputHandler = new InputHandler(this);
-    this.pathManager = new PathManager(this);
-
-    this.pathManager.arrayPath();
-    this.pathManager.random();
 
     this.inputHandler.listen();
 
@@ -64,7 +60,7 @@ export class Game {
 
     this.ctx.clearRect(0, 0, this.width, this.height);
 
-    this.pathManager.drawPath();
+    this.bridge.draw(this.ctx);
     this.characterRenderer.drawCharacter();
     this.characterRenderer.drawLives();
     this.hud.drawTimer(this.elapsedMs);
@@ -79,21 +75,18 @@ export class Game {
   handleMove(direction) {
     if (this.state !== GAME_STATE.PLAYING) return;
 
-    this.character.move(direction);
-    this.checkBreakingGlass();
-    this.checkGameOver();
-    this.checkWin();
-  }
+    const { x, y } = this.character;
+    const result = this.bridge.step(x, y, direction);
+    this.character.moveTo(result.x, result.y);
 
-  checkBreakingGlass() {
-    const glass = this.flatGlasses.find(
-      (g) => g.x === this.character.x && g.y === this.character.y && g.isBreakable
-    );
-    if (!glass) return;
+    if (result.outcome === "fell") {
+      this.character.lives--;
+      this.checkGameOver();
+    }
 
-    glass.color = "black";
-    this.character.lives--;
-    this.character.resetPosition();
+    if (result.outcome === "won") {
+      this.win();
+    }
   }
 
   checkTimeUp() {
@@ -105,15 +98,6 @@ export class Game {
   checkGameOver() {
     if (this.character.lives <= 0) {
       this.stop();
-    }
-  }
-
-  checkWin() {
-    const { x, y, minY } = this.character;
-    const onGoalRow = y === minY;
-    const onGlassLane = this.pathManager.path[0].some((tile) => tile.x === x);
-    if (onGoalRow && onGlassLane) {
-      this.win();
     }
   }
 
